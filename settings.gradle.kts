@@ -13,7 +13,7 @@ dependencyResolutionManagement {
 }
 
 pluginManagement {
-    val kotlinVersion = "2.4.21"
+    val kotlinVersion = "2.5.0"
     resolutionStrategy {
         repositories {
             google()
