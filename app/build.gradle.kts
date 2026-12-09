@@ -216,7 +216,7 @@ dependencies {
     add("http3Implementation", "com.github.haturatu:kathttp3:v0.1.32")
     implementation(libs.newpipe.nanojson)
     implementation(libs.re2j)
-    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.4")
+    implementation(libs.newpipe.extractor)
 
     implementation(projects.providers.github)
     implementation(projects.providers.youtubeMusic)

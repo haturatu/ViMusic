@@ -34,7 +34,7 @@ object NewPipePoTokenProvider : PoTokenProvider {
     private val appContext = AtomicReference<Context?>()
     private val generatorLock = Any()
     private var generator: PoTokenGenerator? = null
-    private val clientTokens = mutableMapOf<PoTokenClient, ClientTokenState>()
+    private var clientTokens: ClientTokenState? = null
     private var retryAfterMs = 0L
 
     fun initialize(context: Context) {
@@ -43,45 +43,25 @@ object NewPipePoTokenProvider : PoTokenProvider {
 
     override fun getWebClientPoToken(videoId: String): PoTokenResult? {
         Log.d(TAG, "getWebClientPoToken requested videoId=$videoId")
-        return getPoToken(videoId, PoTokenClient.Web)
-    }
-
-    override fun getWebEmbedClientPoToken(videoId: String): PoTokenResult? {
-        Log.d(TAG, "getWebEmbedClientPoToken requested videoId=$videoId; returning null like NewPipe")
-        return null
-    }
-
-    override fun getAndroidClientPoToken(videoId: String): PoTokenResult? {
-        Log.d(TAG, "getAndroidClientPoToken requested videoId=$videoId")
-        return getPoToken(videoId, PoTokenClient.Android)
-    }
-
-    override fun getIosClientPoToken(videoId: String): PoTokenResult? {
-        Log.d(TAG, "getIosClientPoToken requested videoId=$videoId; returning null like NewPipe")
-        return null
-    }
-
-    private fun getPoToken(videoId: String, client: PoTokenClient): PoTokenResult? {
         synchronized(generatorLock) {
             if (System.currentTimeMillis() < retryAfterMs) return null
         }
 
         return runCatching {
-            generatePoToken(videoId, client, forceRecreate = false)
+            generatePoToken(videoId, forceRecreate = false)
         }.recoverCatching { error ->
-            Log.w(TAG, "Failed to create ${client.label} poToken; retrying with a new WebView", error)
-            generatePoToken(videoId, client, forceRecreate = true)
+            Log.w(TAG, "Failed to create Web poToken; retrying with a new WebView", error)
+            generatePoToken(videoId, forceRecreate = true)
         }.onFailure { error ->
             synchronized(generatorLock) {
                 retryAfterMs = System.currentTimeMillis() + RETRY_COOLDOWN_MILLIS
             }
-            Log.w(TAG, "${client.label} poToken unavailable; retrying after cooldown", error)
+            Log.w(TAG, "Web poToken unavailable; retrying after cooldown", error)
         }.getOrNull()
     }
 
     private fun generatePoToken(
         videoId: String,
-        client: PoTokenClient,
         forceRecreate: Boolean,
     ): PoTokenResult {
         val currentContext = requireNotNull(appContext.get()) {
@@ -94,16 +74,14 @@ object NewPipePoTokenProvider : PoTokenProvider {
         synchronized(generatorLock) {
             if (forceRecreate || generator == null || generator?.isExpired() == true) {
                 generator?.close()
-                generator = WebViewPoTokenGenerator.create(currentContext, this.client)
-                clientTokens.clear()
+                generator = WebViewPoTokenGenerator.create(currentContext, client)
+                clientTokens = null
             }
 
             activeGenerator = generator!!
-            activeTokens = clientTokens.getOrPut(client) {
-                val requestInfo = client.requestInfo().also {
-                    if (client == PoTokenClient.Web) {
-                        it.clientInfo.clientVersion = YoutubeParsingHelper.getClientVersion()
-                    }
+            activeTokens = clientTokens ?: run {
+                val requestInfo = InnertubeClientRequestInfo.ofWebClient().also {
+                    it.clientInfo.clientVersion = YoutubeParsingHelper.getClientVersion()
                 }
                 val visitorData = YoutubeParsingHelper.getVisitorDataFromInnertube(
                     requestInfo,
@@ -116,12 +94,8 @@ object NewPipePoTokenProvider : PoTokenProvider {
                 )
                 ClientTokenState(
                     visitorData = visitorData,
-                    streamingPoToken = if (client.requiresStreamingToken) {
-                        activeGenerator.generatePoToken(visitorData)
-                    } else {
-                        null
-                    },
-                )
+                    streamingPoToken = activeGenerator.generatePoToken(visitorData),
+                ).also { clientTokens = it }
             }
             retryAfterMs = 0L
         }
@@ -133,18 +107,9 @@ object NewPipePoTokenProvider : PoTokenProvider {
         )
     }
 
-    private enum class PoTokenClient(
-        val label: String,
-        val requiresStreamingToken: Boolean,
-        val requestInfo: () -> InnertubeClientRequestInfo,
-    ) {
-        Web("Web", true, InnertubeClientRequestInfo::ofWebClient),
-        Android("Android", false, InnertubeClientRequestInfo::ofAndroidClient),
-    }
-
     private data class ClientTokenState(
         val visitorData: String,
-        val streamingPoToken: String?,
+        val streamingPoToken: String,
     )
 
     private const val TAG = "NewPipePoTokenProvider"
