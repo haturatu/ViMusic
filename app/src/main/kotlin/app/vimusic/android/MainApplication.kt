@@ -575,7 +575,6 @@ class AppContainer(
         DatabaseInitializer(application.applicationContext)
         NewPipePoTokenProvider.initialize(application.applicationContext)
         YoutubeStreamExtractor.setPoTokenProvider(NewPipePoTokenProvider)
-        YoutubeStreamExtractor.setFetchIosClient(false)
         NewPipeExtractorClient.ensureInitialized(application.applicationContext)
     }
 }
