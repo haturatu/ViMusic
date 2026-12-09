@@ -46,9 +46,7 @@ class YoutubeHttpDataSourceFactory(
     private fun DataSpec.forYoutube(): DataSpec {
         val originalUrl = uri.toString()
         val isVideoPlaybackUrl = uri.path?.startsWith("/videoplayback") == true
-        val isMobileStreamingUrl =
-            YoutubeParsingHelper.isAndroidStreamingUrl(originalUrl) ||
-                YoutubeParsingHelper.isIosStreamingUrl(originalUrl)
+        val isVisionOsStream = YoutubeParsingHelper.isVisionOsStreamingUrl(originalUrl)
         var requestUrl = originalUrl
 
         if (isVideoPlaybackUrl && rnParameterEnabled && !requestUrl.contains(RN_PARAMETER)) {
@@ -57,13 +55,13 @@ class YoutubeHttpDataSourceFactory(
 
         val builder = buildUpon()
 
-        // Googlevideo accepts regular HTTP Range for both GET and the Android
-        // POST playback request. Keep Media3's requested position intact so
-        // the upstream can require 206 + Content-Range.
-        builder.setHttpRequestHeaders(youtubeHeaders(requestUrl, httpRequestHeaders))
+        // Keep Media3's requested position so the upstream can validate ranged responses.
+        builder.setHttpRequestHeaders(
+            youtubeHeaders(requestUrl, isVisionOsStream, httpRequestHeaders)
+        )
 
-        if (isVideoPlaybackUrl && isMobileStreamingUrl) {
-            builder.setHttpMethod(DataSpec.HTTP_METHOD_POST)
+        if (isVideoPlaybackUrl && isVisionOsStream) {
+            builder.setHttpMethod(DataSpec.HTTP_METHOD_POST).setHttpBody(VISION_OS_POST_BODY)
         }
 
         return builder
@@ -73,14 +71,12 @@ class YoutubeHttpDataSourceFactory(
 
     private fun youtubeHeaders(
         requestUrl: String,
+        isVisionOsStream: Boolean,
         originalHeaders: Map<String, String>,
     ): Map<String, String> = buildMap {
         putAll(originalHeaders)
 
-        if (
-            YoutubeParsingHelper.isWebStreamingUrl(requestUrl) ||
-            YoutubeParsingHelper.isWebEmbeddedPlayerStreamingUrl(requestUrl)
-        ) {
+        if (YoutubeParsingHelper.isWebStreamingUrl(requestUrl)) {
             put("Origin", YOUTUBE_BASE_URL)
             put("Referer", YOUTUBE_BASE_URL)
             put("Sec-Fetch-Dest", "empty")
@@ -89,16 +85,13 @@ class YoutubeHttpDataSourceFactory(
         }
 
         put("TE", "trailers")
-        put("User-Agent", userAgentFor(requestUrl))
+        val userAgent = if (isVisionOsStream) {
+            YoutubeParsingHelper.getVisionOsUserAgent(null)
+        } else {
+            NewPipeDownloader.USER_AGENT
+        }
+        put("User-Agent", userAgent)
         put("Accept-Encoding", "identity")
-    }
-
-    private fun userAgentFor(requestUrl: String) = when {
-        YoutubeParsingHelper.isAndroidStreamingUrl(requestUrl) ->
-            YoutubeParsingHelper.getAndroidUserAgent(null)
-        YoutubeParsingHelper.isIosStreamingUrl(requestUrl) ->
-            YoutubeParsingHelper.getIosUserAgent(null)
-        else -> NewPipeDownloader.USER_AGENT
     }
 
     private val DataSpec.httpMethodName: String
@@ -113,5 +106,6 @@ class YoutubeHttpDataSourceFactory(
         private const val TAG = "YoutubeHttpDataSource"
         private const val RN_PARAMETER = "&rn="
         private const val YOUTUBE_BASE_URL = "https://www.youtube.com"
+        private val VISION_OS_POST_BODY = byteArrayOf(0x78, 0)
     }
 }

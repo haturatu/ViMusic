@@ -8,7 +8,6 @@ import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.exceptions.ExtractionException
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
-import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 import org.schabi.newpipe.extractor.services.youtube.YoutubeService
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
@@ -265,7 +264,6 @@ object NewPipeExtractorClient {
                     stream.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP &&
                     stream.isPlayable()
             }
-            ?.preferNonIosAudioStreams()
             .orEmpty()
 
     private fun getPlayableMuxedVideoStreams(streamInfo: StreamInfo): List<VideoStream> =
@@ -273,7 +271,6 @@ object NewPipeExtractorClient {
             ?.filter { stream ->
                 !stream.isVideoOnly && stream.isUrl && stream.isPlayable()
             }
-            ?.preferNonIosVideoStreams()
             .orEmpty()
 
     private fun logStreamInfo(videoId: String, dnsTarget: NewPipeDnsTarget, streamInfo: StreamInfo) {
@@ -311,22 +308,6 @@ object NewPipeExtractorClient {
         if (deliveryMethod == DeliveryMethod.TORRENT) return false
         if (deliveryMethod == DeliveryMethod.HLS && format == MediaFormat.OPUS) return false
         return true
-    }
-
-    private fun List<AudioStream>.preferNonIosAudioStreams(): List<AudioStream> {
-        val nonIosStreams = filterNot { stream ->
-            stream.isUrl && YoutubeParsingHelper.isIosStreamingUrl(stream.content)
-        }
-
-        return nonIosStreams.ifEmpty { this }
-    }
-
-    private fun List<VideoStream>.preferNonIosVideoStreams(): List<VideoStream> {
-        val nonIosStreams = filterNot { stream ->
-            stream.isUrl && YoutubeParsingHelper.isIosStreamingUrl(stream.content)
-        }
-
-        return nonIosStreams.ifEmpty { this }
     }
 
     private fun selectDefaultAudioStream(streams: List<AudioStream>?): AudioStream? {
