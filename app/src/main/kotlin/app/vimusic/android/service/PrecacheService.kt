@@ -89,6 +89,7 @@ private val downloadListener = object : DownloadManager.Listener {
     }
 }
 
+@OptIn(UnstableApi::class)
 private fun processDownloadManager(context: Context): DownloadManager =
     processDownloadManager ?: synchronized(downloadManagerLock) {
         processDownloadManager ?: run {
