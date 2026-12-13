@@ -238,6 +238,15 @@
 
     <string name="cache">Cache</string>
     <string name="cache_description">When the cache runs out of space, the resources that haven\'t been accessed for the longest time are cleared</string>
+    <string name="cache_storage">Storage</string>
+    <string name="cache_storage_current">Current location: %1$s</string>
+    <string name="cache_storage_internal">Internal storage</string>
+    <string name="cache_storage_sd_card">SD card</string>
+    <string name="cache_on_sd_card">Use SD card</string>
+    <string name="cache_on_sd_card_description">Store song and image caches on the SD card. Existing cache files stay in their original location.</string>
+    <string name="cache_sd_card_unavailable">Insert a writable SD card to store the disk cache on it.</string>
+    <string name="cache_storage_close_app">Close ViMusic to apply</string>
+    <string name="cache_storage_close_app_description">This stops playback and pre-caching. Open ViMusic again to apply the new cache location.</string>
     <string name="image_cache">Image cache</string>
     <string name="max_size">Max size</string>
     <string name="format_cache_space_used">%1$s used</string>

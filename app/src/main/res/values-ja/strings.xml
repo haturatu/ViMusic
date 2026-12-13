@@ -232,6 +232,15 @@
 
     <string name="cache">キャッシュ</string>
     <string name="cache_description">キャッシュが保存できなくなったら、古いキャッシュから削除します</string>
+    <string name="cache_storage">保存先</string>
+    <string name="cache_storage_current">現在の保存先: %1$s</string>
+    <string name="cache_storage_internal">内部ストレージ</string>
+    <string name="cache_storage_sd_card">SDカード</string>
+    <string name="cache_on_sd_card">SDカードを使用</string>
+    <string name="cache_on_sd_card_description">曲と画像のキャッシュをSDカードに保存します。既存のキャッシュは元の保存先に残ります。</string>
+    <string name="cache_sd_card_unavailable">キャッシュを保存するには、書き込み可能なSDカードを挿入してください。</string>
+    <string name="cache_storage_close_app">ViMusicを終了して適用</string>
+    <string name="cache_storage_close_app_description">再生と事前キャッシュを停止します。ViMusicを開き直すと、新しい保存先が適用されます。</string>
     <string name="image_cache">画像のキャッシュ</string>
     <string name="max_size">最大サイズ</string>
     <string name="format_cache_space_used">%1$s 使用中</string>
