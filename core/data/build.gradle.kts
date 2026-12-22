@@ -21,4 +21,6 @@ dependencies {
 
     api(libs.kotlin.datetime)
 
+    testImplementation(libs.junit)
+
 }
