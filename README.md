@@ -57,6 +57,11 @@ because this repository is maintained with these principles in mind, issues that
     alt="Get it on GitHub"
     height="80">](https://github.com/haturatu/ViMusic/releases/latest)
 
+### Which APK should I download?
+
+- `ViMusic-vX.Y.Z.apk` (recommended for most users): the regular build, including HTTP/3 support.
+- `ViMusic-vX.Y.Z-http2only.apk`: the smaller build without the native HTTP/3 library. Choose this if you prefer a smaller download or encounter suspected HTTP/3 compatibility issues.
+
 ## Build
 ### Requirements
 - JDK 17 (OpenJDK)
