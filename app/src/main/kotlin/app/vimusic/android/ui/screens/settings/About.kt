@@ -47,6 +47,7 @@ import app.vimusic.android.utils.hasPermission
 import app.vimusic.android.utils.pendingIntent
 import app.vimusic.android.utils.semiBold
 import app.vimusic.core.data.utils.Version
+import app.vimusic.core.data.utils.installedVersion
 import app.vimusic.core.data.utils.version
 import app.vimusic.core.ui.LocalAppearance
 import app.vimusic.core.ui.utils.isAtLeastAndroid13
@@ -60,6 +61,7 @@ import kotlin.time.Duration
 import kotlin.time.toJavaDuration
 
 private val VERSION_NAME = BuildConfig.VERSION_NAME.substringBeforeLast("-")
+private val INSTALLED_VERSION = BuildConfig.VERSION_NAME.installedVersion
 private const val REPO_OWNER = "haturatu"
 private const val REPO_NAME = "ViMusic"
 
@@ -105,7 +107,7 @@ class VersionCheckWorker(
         if (isAtLeastAndroid13 && !hasPermission(permission)) return Result.retry()
 
         val result = withContext(Dispatchers.IO) {
-            VERSION_NAME.version
+            INSTALLED_VERSION
                 .getNewerVersion()
                 .also { it?.exceptionOrNull()?.printStackTrace() }
         }
@@ -253,7 +255,7 @@ fun About() = SettingsCategoryScreen(
 
         LaunchedEffect(Unit) {
             withContext(Dispatchers.IO) {
-                newerVersion = VERSION_NAME.version
+                newerVersion = INSTALLED_VERSION
                     .getNewerVersion()
                     ?.onFailure(Throwable::printStackTrace)
             }
