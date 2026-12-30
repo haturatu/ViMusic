@@ -16,24 +16,19 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalRippleConfiguration
@@ -59,7 +54,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -112,10 +106,9 @@ import app.vimusic.android.repositories.YoutubeMusicInnertubeSearchResultReposit
 import app.vimusic.android.repositories.YoutubeMusicInnertubeYouTubeRadioDataSource
 import app.vimusic.android.service.PlayerService
 import app.vimusic.android.service.ServiceNotifications
-import app.vimusic.android.service.downloadState
 import app.vimusic.android.ui.components.BottomSheetMenu
 import app.vimusic.android.ui.components.rememberBottomSheetState
-import app.vimusic.android.ui.components.themed.LinearProgressIndicator
+import app.vimusic.android.ui.components.themed.PrecacheBar
 import app.vimusic.android.ui.screens.albumRoute
 import app.vimusic.android.ui.screens.artistRoute
 import app.vimusic.android.ui.screens.home.HomeScreen
@@ -347,21 +340,8 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                 ) else CompositionLocalProvider(
                     LocalPlayerAwareWindowInsets provides playerAwareWindowInsets
                 ) {
-                    val isDownloading by downloadState.collectAsStateWithLifecycle()
-
-                    Box {
+                    PrecacheBar(playerAwareWindowInsets) {
                         HomeScreen()
-                    }
-
-                    AnimatedVisibility(
-                        visible = isDownloading,
-                        modifier = Modifier.padding(playerAwareWindowInsets.asPaddingValues())
-                    ) {
-                        LinearProgressIndicator(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .align(Alignment.TopCenter)
-                        )
                     }
 
                     CompositionLocalProvider(
