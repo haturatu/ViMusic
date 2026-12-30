@@ -27,12 +27,13 @@ import app.vimusic.android.utils.ActionReceiver
 import app.vimusic.android.utils.download
 import app.vimusic.android.utils.launchDatabaseAction
 import app.vimusic.android.utils.safeUnregisterReceiver
-import app.vimusic.android.utils.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -56,6 +57,17 @@ private val precacheScope = CoroutineScope(
     Dispatchers.IO + SupervisorJob() + CoroutineName("Precache-Process-Scope")
 )
 private val precacheExecutor = Executor { command -> precacheScope.launch { command.run() } }
+private val batch = PrecacheBatch().also { tracker ->
+    precacheScope.launch {
+        tracker.progress.collectLatest { progress ->
+            if (progress?.finished == true) {
+                delay(3000)
+                tracker.dismissResult(progress)
+            }
+        }
+    }
+}
+internal val precacheProgress = batch.progress
 private val downloadManagerLock = Any()
 
 @Volatile
@@ -77,6 +89,11 @@ private val downloadListener = object : DownloadManager.Listener {
     ) {
         mutableDownloadState.value = !downloadManager.isIdle
 
+        when (download.state) {
+            Download.STATE_COMPLETED -> batch.finish(download.request.id, saved = true)
+            Download.STATE_FAILED -> batch.finish(download.request.id, saved = false)
+        }
+
         if (download.state == Download.STATE_COMPLETED && download.contentLength > 0L) {
             val songId = download.request.id
             val contentLength = download.contentLength
@@ -90,6 +107,7 @@ private val downloadListener = object : DownloadManager.Listener {
     }
 
     override fun onDownloadRemoved(downloadManager: DownloadManager, download: Download) {
+        batch.finish(download.request.id, saved = false)
         mutableDownloadState.value = !downloadManager.isIdle
     }
 }
@@ -203,6 +221,7 @@ class PrecacheService : DownloadService(
 
     inner class NotificationActionReceiver : ActionReceiver("app.vimusic.android.precache") {
         val cancel by action { context, _ ->
+            batch.clear()
             runCatching {
                 sendPauseDownloads(
                     /* context         = */ context,
@@ -239,7 +258,9 @@ class PrecacheService : DownloadService(
                 /* context            = */ this,
                 /* smallIcon          = */ R.drawable.download,
                 /* contentIntent      = */ null,
-                /* message            = */ null,
+                /* message            = */ precacheProgress.value?.takeUnless { it.finished }?.let {
+                    getString(R.string.precache_progress, it.saved, it.total)
+                },
                 /* downloads          = */ downloads,
                 /* notMetRequirements = */ notMetRequirements
             )
@@ -264,20 +285,21 @@ class PrecacheService : DownloadService(
         fun scheduleCache(context: Context, mediaItems: Iterable<MediaItem>) {
             val items = mediaItems.distinctBy(MediaItem::mediaId)
             context.applicationContext.appContainer.databaseScope.launchDatabaseAction {
-                items.forEach { cacheMediaItem(context.applicationContext, it) }
+                val app = context.applicationContext
+                val repository = app.appContainer.precacheRepository
+                val targets = items.filterNot { it.isLocal }
+                    .filter { !DataPreferences.cacheFavoritesOnly || repository.isFavorite(it.mediaId) }
+                    .associateBy { it.mediaId }
+                batch.enqueue(targets.keys.toList()).forEach { id ->
+                    cacheMediaItem(app, targets.getValue(id))
+                }
             }
         }
 
         fun scheduleCache(context: Context, mediaItem: MediaItem) = scheduleCache(context, listOf(mediaItem))
 
         private suspend fun cacheMediaItem(context: Context, mediaItem: MediaItem) {
-            if (mediaItem.isLocal) return
             val repository = context.appContainer.precacheRepository
-            if (DataPreferences.cacheFavoritesOnly) {
-                val isFavorite = repository.isFavorite(mediaItem.mediaId)
-                if (!isFavorite) return
-            }
-
             val downloadRequest = DownloadRequest
                 .Builder(
                     /* id      = */ mediaItem.mediaId,
@@ -287,13 +309,13 @@ class PrecacheService : DownloadService(
                 .setData(mediaItem.mediaId.encodeToByteArray())
                 .build()
 
-            repository.insertMediaItem(mediaItem).onFailure { return }
-
-            context.download<PrecacheService>(downloadRequest).exceptionOrNull()?.let {
+            val error = repository.insertMediaItem(mediaItem).exceptionOrNull()
+                ?: context.download<PrecacheService>(downloadRequest).exceptionOrNull()
+            error?.let {
                 if (it is CancellationException) throw it
 
-                it.printStackTrace()
-                context.toast(context.getString(R.string.error_pre_cache))
+                Log.e("PrecacheService", "Failed to enqueue song", it)
+                batch.finish(mediaItem.mediaId, saved = false)
             }
         }
     }

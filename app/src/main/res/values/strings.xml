@@ -457,4 +457,9 @@
     <string name="auto_play">Play</string>
     <string name="auto_navigation_limit">Open this item from Home or Search to continue browsing.</string>
     <string name="auto_back">Back</string>
+    <string name="precache_progress">Caching · %1$d / %2$d</string>
+    <string name="precache_complete">Caching complete · %1$d</string>
+    <string name="precache_failed">Cached %1$d / %2$d · %3$d failed</string>
+    <string name="precache_hide">Hide cache progress</string>
+    <string name="precache_show">Show cache progress</string>
 </resources>

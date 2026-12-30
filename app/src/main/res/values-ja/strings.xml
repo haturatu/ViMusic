@@ -428,4 +428,9 @@
     <string name="auto_play">再生</string>
     <string name="auto_navigation_limit">ホームまたは検索から開き直して、続きを表示してください。</string>
     <string name="auto_back">戻る</string>
+    <string name="precache_progress">キャッシュ中　%1$d / %2$d 曲</string>
+    <string name="precache_complete">%1$d 曲をキャッシュしました</string>
+    <string name="precache_failed">%1$d / %2$d 曲を保存・%3$d 曲失敗</string>
+    <string name="precache_hide">進捗を閉じる</string>
+    <string name="precache_show">進捗を表示</string>
 </resources>
