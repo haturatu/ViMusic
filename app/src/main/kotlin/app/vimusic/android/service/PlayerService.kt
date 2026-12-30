@@ -47,7 +47,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.Cache
-import androidx.media3.datasource.cache.ContentMetadata
+import app.vimusic.android.utils.isFullyCached
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
@@ -1222,7 +1222,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             stopSelf()
         }
 
-        fun isCached(mediaId: String) = isFullyCached(cache, mediaId)
+        fun isCached(mediaId: String) = cache.isFullyCached(mediaId)
 
         fun isCached(song: Song) = isCached(song.id)
 
@@ -1408,12 +1408,6 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 ?.let { return it }
 
             return trimmed
-        }
-
-        private fun isFullyCached(cache: Cache, mediaId: String): Boolean {
-            val contentLength = ContentMetadata.getContentLength(cache.getContentMetadata(mediaId))
-            if (contentLength <= 0L) return false
-            return cache.isCached(mediaId, 0L, contentLength)
         }
 
         @Volatile

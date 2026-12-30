@@ -7,7 +7,13 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.Cache.CacheException
 import androidx.media3.datasource.cache.CacheSpan
+import androidx.media3.datasource.cache.ContentMetadata
 import java.io.File
+
+fun Cache.isFullyCached(mediaId: String): Boolean {
+    val length = ContentMetadata.getContentLength(getContentMetadata(mediaId))
+    return length > 0L && isCached(mediaId, 0L, length)
+}
 
 class ReadOnlyException : CacheException("Cache is read-only")
 

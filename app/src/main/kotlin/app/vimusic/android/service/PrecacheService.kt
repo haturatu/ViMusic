@@ -103,9 +103,8 @@ private fun processDownloadManager(context: Context): DownloadManager =
             } else {
                 ""
             }
-            val upstreamFactory = NewPipeAudioMediaSourceFactory.createDataSourceFactory(
+            val upstreamFactory = NewPipeAudioMediaSourceFactory.createUpstreamDataSourceFactory(
                 context = applicationContext,
-                cache = cache,
                 resolveDashManifestUri = NewPipeAudioMediaSourceFactory::resolveDashManifestUri
             )
             val cacheDataSourceFactory = CacheDataSource.Factory()

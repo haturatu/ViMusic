@@ -8,12 +8,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -24,10 +21,8 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.FileDataSource
-import app.vimusic.android.Database
 import app.vimusic.android.LocalPlayerServiceBinder
 import app.vimusic.android.R
-import app.vimusic.android.models.Format
 import app.vimusic.android.service.LOCAL_KEY_PREFIX
 import app.vimusic.android.service.PlayerService
 import app.vimusic.android.service.PrecacheService
@@ -37,7 +32,6 @@ import app.vimusic.android.ui.components.themed.HeaderIconButton
 import app.vimusic.android.ui.components.themed.PrimaryButton
 import app.vimusic.core.ui.LocalAppearance
 import kotlinx.collections.immutable.ImmutableList
-import kotlinx.coroutines.flow.distinctUntilChanged
 import java.io.FileNotFoundException
 
 @Composable
@@ -106,19 +100,9 @@ fun isCached(
 ): Boolean {
     if (mediaId.startsWith(LOCAL_KEY_PREFIX)) return true
 
-    var format: Format? by remember { mutableStateOf(null) }
-
-    LaunchedEffect(mediaId, key) {
-        Database
-            .format(mediaId)
-            .distinctUntilChanged()
-            .collect { format = it }
-    }
-
-    return remember(mediaId, binder, format, key) {
-        format?.contentLength?.let { len ->
-            binder?.cache?.isCached(mediaId, 0, len)
-        } ?: false
+    val downloading by downloadState.collectAsStateWithLifecycle()
+    return remember(mediaId, binder, downloading, key) {
+        binder?.isCached(mediaId) == true
     }
 }
 
