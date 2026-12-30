@@ -154,6 +154,7 @@ composeCompiler {
 }
 
 dependencies {
+    testImplementation(libs.junit)
     coreLibraryDesugaring(libs.desugaring)
 
     implementation(projects.compose.persist)
