@@ -1440,7 +1440,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 else -> LeastRecentlyUsedCacheEvictor(size.bytes)
             }
 
-            val directory = cacheDir.resolve(directoryName).apply {
+            val directory = appContainer.application.diskCacheDir.resolve(directoryName).apply {
                 if (!exists()) mkdir()
             }
 

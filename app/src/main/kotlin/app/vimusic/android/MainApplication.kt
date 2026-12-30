@@ -131,6 +131,7 @@ import app.vimusic.android.utils.LocalPlaybackActions
 import app.vimusic.android.utils.YouTubeRadioDataSource
 import app.vimusic.android.utils.addHttpTransport
 import app.vimusic.android.utils.collectProvidedBitmapAsState
+import app.vimusic.android.utils.findRemovableCacheDir
 import app.vimusic.android.utils.forcePlay
 import app.vimusic.android.utils.initializeHttpTransport
 import app.vimusic.android.utils.intent
@@ -180,6 +181,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor
+import java.io.File
 
 private const val TAG = "MainActivity"
 private val coroutineScope = CoroutineScope(Dispatchers.IO)
@@ -586,6 +588,11 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
     lateinit var appContainer: AppContainer
         private set
 
+    // Coil and both Media3 services keep their caches for the lifetime of this process.
+    internal var sdCardCacheDir: File? = null
+        private set
+    internal val diskCacheDir get() = sdCardCacheDir ?: cacheDir
+
     override fun onCreate() {
         StrictMode.setVmPolicy(
             VmPolicy.Builder()
@@ -609,6 +616,9 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
         MonetCompat.setup(applicationContext)
 
         MainApplicationProvider.application = this
+        if (DataPreferences.cacheOnSdCard) {
+            sdCardCacheDir = findRemovableCacheDir()
+        }
         PlayerPreferences.migrateAndroidAutoSetting(this)
         initializeHttpTransport(this)
         appContainer = AppContainer(this).also(AppContainer::initialize)
@@ -628,7 +638,7 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
         }
         .diskCache {
             DiskCache.Builder()
-                .directory(context.cacheDir.resolve("coil"))
+                .directory(diskCacheDir.resolve("coil"))
                 .maxSizeBytes(DataPreferences.coilDiskCacheMaxSize.bytes)
                 .build()
         }

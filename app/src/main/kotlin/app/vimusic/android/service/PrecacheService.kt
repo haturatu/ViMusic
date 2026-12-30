@@ -6,6 +6,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.exoplayer.offline.DefaultDownloadIndex
+import androidx.media3.exoplayer.offline.DefaultDownloaderFactory
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadNotificationHelper
@@ -86,22 +89,33 @@ private val downloadListener = object : DownloadManager.Listener {
     }
 }
 
+@OptIn(UnstableApi::class)
 private fun processDownloadManager(context: Context): DownloadManager =
     processDownloadManager ?: synchronized(downloadManagerLock) {
         processDownloadManager ?: run {
             val applicationContext = context.applicationContext
             val cache = PlayerService.sharedCache(applicationContext)
+            val databaseProvider = PlayerService.createDatabaseProvider(applicationContext)
+            // Preserve the existing internal-storage index. Completed downloads on one SD card
+            // must stay associated with that card's cache files.
+            val indexName = if (applicationContext.appContainer.application.sdCardCacheDir != null) {
+                "SdCard${cache.uid.toULong().toString(16)}"
+            } else {
+                ""
+            }
+            val upstreamFactory = NewPipeAudioMediaSourceFactory.createDataSourceFactory(
+                context = applicationContext,
+                cache = cache,
+                resolveDashManifestUri = NewPipeAudioMediaSourceFactory::resolveDashManifestUri
+            )
+            val cacheDataSourceFactory = CacheDataSource.Factory()
+                .setCache(cache)
+                .setUpstreamDataSourceFactory(upstreamFactory)
 
             DownloadManager(
-                /* context = */ applicationContext,
-                /* databaseProvider = */ PlayerService.createDatabaseProvider(applicationContext),
-                /* cache = */ cache,
-                /* upstreamFactory = */ NewPipeAudioMediaSourceFactory.createDataSourceFactory(
-                    context = applicationContext,
-                    cache = cache,
-                    resolveDashManifestUri = NewPipeAudioMediaSourceFactory::resolveDashManifestUri,
-                ),
-                /* executor = */ precacheExecutor,
+                applicationContext,
+                DefaultDownloadIndex(databaseProvider, indexName),
+                DefaultDownloaderFactory(cacheDataSourceFactory, precacheExecutor)
             ).apply {
                 maxParallelDownloads = 3
                 minRetryCount = 1

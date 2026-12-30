@@ -1,5 +1,7 @@
 package app.vimusic.android.ui.screens.settings
 
+import android.os.Handler
+import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -7,22 +9,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheSpan
 import app.vimusic.android.LocalPlayerServiceBinder
 import app.vimusic.android.R
+import app.vimusic.android.appContainer
 import app.vimusic.android.preferences.DataPreferences
 import app.vimusic.android.preferences.PlayerPreferences
+import app.vimusic.android.service.PlayerService
+import app.vimusic.android.service.PrecacheService
 import app.vimusic.android.ui.components.themed.LinearProgressIndicator
 import app.vimusic.android.ui.screens.Route
+import app.vimusic.android.utils.findActivity
+import app.vimusic.android.utils.findRemovableCacheDir
+import app.vimusic.android.utils.intent
 import app.vimusic.android.utils.toast
 import app.vimusic.core.data.enums.ExoPlayerDiskCacheSize
 import coil3.imageLoader
@@ -30,6 +41,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import kotlin.system.exitProcess
 
 @OptIn(UnstableApi::class)
 @Route
@@ -42,6 +54,7 @@ fun CacheSettings() = with(DataPreferences) {
 
     SettingsCategoryScreen(title = stringResource(R.string.cache)) {
         SettingsDescription(text = stringResource(R.string.cache_description))
+        CacheStorageSettings(binder)
 
         context.imageLoader.diskCache?.let { diskCache ->
             val diskCacheSize by remember { derivedStateOf { diskCache.size } }
@@ -161,6 +174,57 @@ fun CacheSettings() = with(DataPreferences) {
                     }
                 )
             }
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun CacheStorageSettings(binder: PlayerService.Binder?) {
+    val context = LocalContext.current
+    val application = context.appContainer.application
+    val scope = rememberCoroutineScope()
+    val activeSdCardDir = application.sdCardCacheDir
+    var availableSdCardDir by remember(application) { mutableStateOf(activeSdCardDir) }
+    LifecycleResumeEffect(application) {
+        val check = scope.launch {
+            availableSdCardDir = withContext(Dispatchers.IO) { application.findRemovableCacheDir() }
+        }
+        onPauseOrDispose { check.cancel() }
+    }
+
+    val useSdCard = DataPreferences.cacheOnSdCard
+    val nextSdCardDir = availableSdCardDir.takeIf { useSdCard }
+    val location = stringResource(
+        if (activeSdCardDir == null) R.string.cache_storage_internal else R.string.cache_storage_sd_card
+    )
+
+    SettingsGroup(
+        title = stringResource(R.string.cache_storage),
+        description = stringResource(R.string.cache_storage_current, location)
+    ) {
+        SwitchSettingsEntry(
+            title = stringResource(R.string.cache_on_sd_card),
+            text = stringResource(
+                if (availableSdCardDir == null) R.string.cache_sd_card_unavailable
+                else R.string.cache_on_sd_card_description
+            ),
+            isChecked = useSdCard,
+            isEnabled = availableSdCardDir != null || useSdCard,
+            onCheckedChange = { DataPreferences.cacheOnSdCard = it }
+        )
+
+        if (activeSdCardDir != nextSdCardDir) {
+            SettingsEntry(
+                title = stringResource(R.string.cache_storage_close_app),
+                text = stringResource(R.string.cache_storage_close_app_description),
+                onClick = {
+                    context.stopService(context.intent<PrecacheService>())
+                    binder?.restartForegroundOrStop()
+                    context.findActivity()?.finishAndRemoveTask()
+                    Handler(Looper.getMainLooper()).postDelayed({ exitProcess(0) }, 500L)
+                }
+            )
         }
     }
 }
