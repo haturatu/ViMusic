@@ -15,7 +15,6 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.Cache
-import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
@@ -27,6 +26,7 @@ import app.vimusic.android.extractor.YoutubeHttpDataSourceFactory
 import app.vimusic.android.models.Format
 import app.vimusic.android.preferences.DataPreferences
 import app.vimusic.android.preferences.PlayerPreferences
+import app.vimusic.android.utils.isFullyCached
 import app.vimusic.android.utils.ConditionalCacheDataSourceFactory
 import app.vimusic.android.utils.asDataSource
 import app.vimusic.android.utils.readOnlyWhen
@@ -200,12 +200,10 @@ class NewPipeAudioMediaSourceFactory(
             }
         }
 
-        fun createDataSourceFactory(
+        fun createUpstreamDataSourceFactory(
             context: Context,
-            cache: Cache,
             resolveDashManifestUri: (String) -> Uri
         ): DataSource.Factory {
-            val playerRepository = context.appContainer.playerRepository
             val upstreamDataSourceFactory = DefaultDataSource.Factory(
                 context,
                 YoutubeHttpDataSourceFactory(
@@ -214,7 +212,7 @@ class NewPipeAudioMediaSourceFactory(
                 )
             )
 
-            val resolvingUpstreamDataSourceFactory = ResolvingDataSource.Factory(
+            return ResolvingDataSource.Factory(
                 upstreamDataSourceFactory,
             ) resolver@{ dataSpec ->
                 if (dataSpec.isLocal || dataSpec.uri.isNetworkStream) return@resolver dataSpec
@@ -228,7 +226,15 @@ class NewPipeAudioMediaSourceFactory(
                     .setKey(mediaId)
                     .build()
             }
+        }
 
+        private fun createDataSourceFactory(
+            context: Context,
+            cache: Cache,
+            resolveDashManifestUri: (String) -> Uri
+        ): DataSource.Factory {
+            val playerRepository = context.appContainer.playerRepository
+            val resolvingUpstreamDataSourceFactory = createUpstreamDataSourceFactory(context, resolveDashManifestUri)
             return ConditionalCacheDataSourceFactory(
                 cacheDataSourceFactory = cache.readOnlyWhen { PlayerPreferences.pauseCache }.asDataSource,
                 upstreamDataSourceFactory = resolvingUpstreamDataSourceFactory,
@@ -241,6 +247,10 @@ class NewPipeAudioMediaSourceFactory(
 
                     val fullyCached = cache.isFullyCached(mediaId)
                     if (fullyCached) return@ConditionalCacheDataSourceFactory true
+                    // Keep ordinary streaming spans reusable while precache repairs its own gaps.
+                    if (cache.getCachedSpans(mediaId).isNotEmpty() && precacheRecord(context, mediaId) != null) {
+                        return@ConditionalCacheDataSourceFactory false
+                    }
                     // A partial CacheDataSource must acquire a hole and open
                     // its upstream before it discovers that the sink is
                     // read-only. Bypass it up front to avoid opening every
@@ -251,12 +261,6 @@ class NewPipeAudioMediaSourceFactory(
                     playerRepository.isFavoriteNow(mediaId)
                 },
             )
-        }
-
-        private fun Cache.isFullyCached(mediaId: String): Boolean {
-            val contentLength = ContentMetadata.getContentLength(getContentMetadata(mediaId))
-            if (contentLength <= 0L) return false
-            return isCached(mediaId, 0L, contentLength)
         }
 
         private fun resolveAudioResult(mediaId: String): app.vimusic.android.extractor.NewPipeAudioResult =
