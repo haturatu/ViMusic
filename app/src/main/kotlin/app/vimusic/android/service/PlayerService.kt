@@ -47,7 +47,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.Cache
-import app.vimusic.android.utils.isFullyCached
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
@@ -75,6 +74,7 @@ import app.vimusic.android.preferences.AppearancePreferences
 import app.vimusic.android.preferences.DataPreferences
 import app.vimusic.android.preferences.OrderPreferences
 import app.vimusic.android.preferences.PlayerPreferences
+import app.vimusic.android.utils.isFullyCached
 import app.vimusic.android.utils.ActionReceiver
 import app.vimusic.android.utils.GlyphInterface
 import app.vimusic.android.utils.InvincibleService
@@ -503,6 +503,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         }
     }
 
+    private val precacheRecovery = PrecacheRecovery()
+
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         if (
             AppearancePreferences.hideExplicit &&
@@ -514,6 +516,9 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
         mediaItem?.mediaId?.let {
             playbackRetryManager.reset(it)
+            if (!mediaItem.isLocal) coroutineScope.launch {
+                precacheRecovery.recover(applicationContext, mediaItem.mediaId)
+            }
         }
 
         mediaItem?.radioStateOrNull()?.let { state -> radio = radioFromState(state) }

@@ -15,7 +15,6 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.Cache
-import app.vimusic.android.utils.isFullyCached
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
@@ -27,6 +26,7 @@ import app.vimusic.android.extractor.YoutubeHttpDataSourceFactory
 import app.vimusic.android.models.Format
 import app.vimusic.android.preferences.DataPreferences
 import app.vimusic.android.preferences.PlayerPreferences
+import app.vimusic.android.utils.isFullyCached
 import app.vimusic.android.utils.ConditionalCacheDataSourceFactory
 import app.vimusic.android.utils.asDataSource
 import app.vimusic.android.utils.readOnlyWhen
@@ -247,6 +247,10 @@ class NewPipeAudioMediaSourceFactory(
 
                     val fullyCached = cache.isFullyCached(mediaId)
                     if (fullyCached) return@ConditionalCacheDataSourceFactory true
+                    // Keep ordinary streaming spans reusable while precache repairs its own gaps.
+                    if (cache.getCachedSpans(mediaId).isNotEmpty() && precacheRecord(context, mediaId) != null) {
+                        return@ConditionalCacheDataSourceFactory false
+                    }
                     // A partial CacheDataSource must acquire a hole and open
                     // its upstream before it discovers that the sink is
                     // read-only. Bypass it up front to avoid opening every

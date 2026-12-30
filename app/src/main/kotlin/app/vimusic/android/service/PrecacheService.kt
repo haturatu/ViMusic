@@ -1,6 +1,7 @@
 package app.vimusic.android.service
 
 import android.content.Context
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.core.net.toUri
@@ -19,7 +20,9 @@ import androidx.media3.exoplayer.workmanager.WorkManagerScheduler
 import app.vimusic.android.Database
 import app.vimusic.android.R
 import app.vimusic.android.appContainer
+import app.vimusic.android.preferences.PlayerPreferences
 import app.vimusic.android.preferences.DataPreferences
+import app.vimusic.android.utils.isFullyCached
 import app.vimusic.android.utils.ActionReceiver
 import app.vimusic.android.utils.download
 import app.vimusic.android.utils.launchDatabaseAction
@@ -33,6 +36,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.util.concurrent.Executor
 
 // While the class is not a singleton (lifecycle), there should only be one download state at a time
@@ -90,19 +95,63 @@ private val downloadListener = object : DownloadManager.Listener {
 }
 
 @OptIn(UnstableApi::class)
+private var sharedIndex: DefaultDownloadIndex? = null
+
+@OptIn(UnstableApi::class)
+@Synchronized
+private fun downloadIndex(context: Context): DefaultDownloadIndex =
+    sharedIndex ?: run {
+        val applicationContext = context.applicationContext
+        val cache = PlayerService.sharedCache(applicationContext)
+        val databaseProvider = PlayerService.createDatabaseProvider(applicationContext)
+        // Preserve the existing internal-storage index. Completed downloads on one SD card
+        // must stay associated with that card's cache files.
+        val indexName = if (applicationContext.appContainer.application.sdCardCacheDir != null) {
+            "SdCard${cache.uid.toULong().toString(16)}"
+        } else {
+            ""
+        }
+        DefaultDownloadIndex(databaseProvider, indexName).also { sharedIndex = it }
+    }
+
+@OptIn(UnstableApi::class)
+internal fun precacheRecord(context: Context, mediaId: String): Download? = try {
+    downloadIndex(context).getDownload(mediaId)
+} catch (error: IOException) {
+    Log.w("PrecacheService", "Cannot read precache index", error)
+    null
+}
+
+@OptIn(UnstableApi::class)
+internal class PrecacheRecovery {
+    private val attempted = mutableSetOf<String>()
+
+    @Synchronized
+    internal fun claim(id: String, state: Int, stopReason: Int): Boolean =
+        stopReason == Download.STOP_REASON_NONE &&
+            (state == Download.STATE_FAILED || state == Download.STATE_COMPLETED) &&
+            attempted.add(id)
+
+    suspend fun recover(context: Context, mediaId: String) {
+        if (PlayerPreferences.pauseCache) return
+        val cache = PlayerService.sharedCache(context)
+        if (cache.isFullyCached(mediaId) || cache.getCachedSpans(mediaId).isEmpty()) return
+        val record = precacheRecord(context, mediaId) ?: return
+        if (DataPreferences.cacheFavoritesOnly && !context.appContainer.precacheRepository.isFavorite(mediaId)) return
+        if (withContext(Dispatchers.Main.immediate) { processDownloadManager?.downloadsPaused == true }) return
+        if (!claim(mediaId, record.state, record.stopReason)) return
+        context.download<PrecacheService>(record.request).onFailure {
+            Log.w("PrecacheService", "Cannot resume precache", it)
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
 private fun processDownloadManager(context: Context): DownloadManager =
     processDownloadManager ?: synchronized(downloadManagerLock) {
         processDownloadManager ?: run {
             val applicationContext = context.applicationContext
             val cache = PlayerService.sharedCache(applicationContext)
-            val databaseProvider = PlayerService.createDatabaseProvider(applicationContext)
-            // Preserve the existing internal-storage index. Completed downloads on one SD card
-            // must stay associated with that card's cache files.
-            val indexName = if (applicationContext.appContainer.application.sdCardCacheDir != null) {
-                "SdCard${cache.uid.toULong().toString(16)}"
-            } else {
-                ""
-            }
             val upstreamFactory = NewPipeAudioMediaSourceFactory.createUpstreamDataSourceFactory(
                 context = applicationContext,
                 resolveDashManifestUri = NewPipeAudioMediaSourceFactory::resolveDashManifestUri
@@ -113,7 +162,7 @@ private fun processDownloadManager(context: Context): DownloadManager =
 
             DownloadManager(
                 applicationContext,
-                DefaultDownloadIndex(databaseProvider, indexName),
+                downloadIndex(applicationContext),
                 DefaultDownloaderFactory(cacheDataSourceFactory, precacheExecutor)
             ).apply {
                 maxParallelDownloads = 3
@@ -126,10 +175,9 @@ private fun processDownloadManager(context: Context): DownloadManager =
 
 @OptIn(UnstableApi::class)
 internal suspend fun completedDownloadIds(context: Context): Set<String> {
-    val index = kotlinx.coroutines.withContext(Dispatchers.Main.immediate) { processDownloadManager(context).downloadIndex }
     return kotlinx.coroutines.withContext(Dispatchers.IO) {
         buildSet {
-            index.getDownloads(Download.STATE_COMPLETED).use { cursor ->
+            downloadIndex(context).getDownloads(Download.STATE_COMPLETED).use { cursor ->
                 while (cursor.moveToNext()) add(cursor.download.request.id)
             }
         }

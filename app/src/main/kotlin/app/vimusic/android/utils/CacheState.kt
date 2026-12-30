@@ -120,6 +120,8 @@ class ConditionalCacheDataSourceFactory(
         private var selectedFactory: DataSource.Factory = upstreamDataSourceFactory
         private val transferListeners = mutableListOf<TransferListener>()
         private var source: DataSource? = null
+        private lateinit var request: DataSpec
+        private var bytesRead = 0L
 
         private fun createSource(factory: DataSource.Factory) = factory.createDataSource().apply {
             transferListeners.forEach { addTransferListener(it) }
@@ -145,13 +147,14 @@ class ConditionalCacheDataSourceFactory(
                 (error is FileDataSource.FileDataSourceException ||
                         error.findCause<FileNotFoundException>() != null)
             ) {
-                // Cache file disappeared; fall back to upstream and retry once.
+                // Reopen at the first byte not yet returned to the extractor.
                 replaceSource(upstreamDataSourceFactory)
+                currentSource().open(request.subrange(bytesRead))
                 currentSource().read(buffer, offset, length)
             } else {
                 throw error
             }
-        }
+        }.also { if (it > 0) bytesRead += it }
 
         override fun addTransferListener(transferListener: TransferListener) {
             source?.addTransferListener(transferListener)
@@ -159,6 +162,8 @@ class ConditionalCacheDataSourceFactory(
         }
 
         override fun open(dataSpec: DataSpec): Long {
+            request = dataSpec
+            bytesRead = 0L
             val factory =
                 if (shouldCache(dataSpec)) cacheDataSourceFactory else upstreamDataSourceFactory
             replaceSource(factory)
